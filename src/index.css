@@ -1,0 +1,177 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Anuphan", "IBM Plex Sans Thai", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "IBM Plex Sans Thai", "Anuphan", -apple-system, BlinkMacSystemFont, sans-serif;
+  --color-canvas: #FBFBFD;
+  --color-surface: #FFFFFF;
+  --color-surface-soft: #F5F5F7;
+  --color-ink: #1D1D1F;
+  --color-ink-secondary: #515154;
+  --color-ink-muted: #6E6E73;
+  --color-accent: #0071E3;
+  --color-accent-hover: #0077ED;
+  --color-heritage: #9A6B25;
+  --color-celadon: #2E6B62;
+  --color-success: #0F7B52;
+  --color-danger: #C43E3E;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  button, a, input, textarea, select {
+    touch-action: manipulation;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Generous safe-area clearances for iOS/Android system bars (4-6x margin buffer) */
+.safe-top-header {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+  padding-left: max(env(safe-area-inset-left, 0px), 1rem);
+  padding-right: max(env(safe-area-inset-right, 0px), 1rem);
+}
+
+@media (min-width: 768px) {
+  .safe-top-header {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 0.875rem);
+    padding-left: max(env(safe-area-inset-left, 0px), 2rem);
+    padding-right: max(env(safe-area-inset-right, 0px), 2rem);
+  }
+}
+
+.safe-page-bottom {
+  padding-bottom: calc(max(env(safe-area-inset-bottom, 0px), 24px) * 2.5 + 3.5rem);
+}
+
+.safe-sticky-bottom {
+  padding-bottom: calc(max(env(safe-area-inset-bottom, 0px), 16px) + 1.25rem);
+}
+
+.safe-modal-padding {
+  padding-top: calc(max(env(safe-area-inset-top, 0px), 16px) + 1.5rem);
+  padding-bottom: calc(max(env(safe-area-inset-bottom, 0px), 16px) + 1.5rem);
+}
+
+/* Smooth Apple-inspired motion choreography */
+@keyframes appleReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes gentleFade {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes softFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes subtleShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+.animate-apple-reveal {
+  animation: appleReveal 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-gentle-fade {
+  animation: gentleFade 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-soft-float {
+  animation: softFloat 5s ease-in-out infinite;
+}
+
+.animate-subtle-shake {
+  animation: subtleShake 0.28s ease-in-out;
+}
+
+.scroll-section-hidden {
+  opacity: 0;
+  transform: translateY(24px);
+}
+
+.scroll-section-visible {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom hairline scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(29, 29, 31, 0.16);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(29, 29, 31, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-apple-reveal,
+  .animate-gentle-fade,
+  .animate-soft-float,
+  .animate-subtle-shake {
+    animation: none !important;
+  }
+  .scroll-section-hidden,
+  .scroll-section-visible {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
