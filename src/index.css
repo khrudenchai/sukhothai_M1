@@ -107,11 +107,11 @@
 }
 
 .animate-apple-reveal {
-  animation: appleReveal 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: appleReveal 0.38s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .animate-gentle-fade {
-  animation: gentleFade 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: gentleFade 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .animate-soft-float {

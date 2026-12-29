@@ -36,7 +36,9 @@ export function ConfettiBurst({ triggerKey, intensity = 'normal' }: ConfettiBurs
     if (triggerKey === 0) return;
     if (typeof window === 'undefined') return;
 
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const prefersReduced =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReduced) return;
 
     const canvas = canvasRef.current;
@@ -112,11 +114,15 @@ export function ConfettiBurst({ triggerKey, intensity = 'normal' }: ConfettiBurs
         ctx.globalAlpha = p.opacity;
         ctx.fillStyle = p.color;
 
-        // Draw ribbon-like slightly curved strip
+        // Draw ribbon-like slightly curved strip (fallback for browsers without roundRect)
         ctx.beginPath();
         const scaleX = Math.cos(p.wobble) * 0.45 + 0.55;
         ctx.scale(scaleX, 1);
-        ctx.roundRect(-p.width / 2, -p.height / 2, p.width, p.height, 2);
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(-p.width / 2, -p.height / 2, p.width, p.height, 2);
+        } else {
+          ctx.rect(-p.width / 2, -p.height / 2, p.width, p.height);
+        }
         ctx.fill();
         ctx.restore();
       }

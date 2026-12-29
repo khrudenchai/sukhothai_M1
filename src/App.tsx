@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -15,6 +15,7 @@ import {
   unlockAudio,
 } from './utils/audio';
 import { ConfettiBurst } from './components/ConfettiBurst';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { LessonVisual } from './components/LessonVisuals';
 import { LessonView } from './components/LessonView';
 import { StudentModal } from './components/StudentModal';
@@ -32,7 +33,16 @@ const EMPTY_LESSON_PROGRESS: LessonProgress = {
 function loadStudent(): StudentProfile {
   try {
     const raw = localStorage.getItem(STUDENT_KEY);
-    if (raw) return JSON.parse(raw) as StudentProfile;
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<StudentProfile>;
+      if (parsed && typeof parsed === 'object') {
+        return {
+          fullName: typeof parsed.fullName === 'string' ? parsed.fullName : '',
+          className: typeof parsed.className === 'string' && parsed.className ? parsed.className : 'ม.1/1',
+          studentNumber: typeof parsed.studentNumber === 'string' ? parsed.studentNumber : '',
+        };
+      }
+    }
   } catch {
     // ignore storage errors
   }
@@ -42,7 +52,26 @@ function loadStudent(): StudentProfile {
 function loadProgress(): AppProgressMap {
   try {
     const raw = localStorage.getItem(PROGRESS_KEY);
-    if (raw) return JSON.parse(raw) as AppProgressMap;
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, Partial<LessonProgress>>;
+      if (parsed && typeof parsed === 'object') {
+        const clean: AppProgressMap = {};
+        Object.entries(parsed).forEach(([key, val]) => {
+          const id = Number(key);
+          if (!Number.isFinite(id) || !val || typeof val !== 'object') return;
+          clean[id] = {
+            subStepScores: val.subStepScores && typeof val.subStepScores === 'object' ? val.subStepScores : {},
+            exercisesCompleted: Boolean(val.exercisesCompleted),
+            exerciseSummary: val.exerciseSummary,
+            quizUnlocked: Boolean(val.quizUnlocked || val.exercisesCompleted),
+            quizCompletedInSession: Boolean(val.quizCompletedInSession),
+            latestQuizAttempt: val.latestQuizAttempt,
+            bestQuizScore: typeof val.bestQuizScore === 'number' ? val.bestQuizScore : undefined,
+          };
+        });
+        return clean;
+      }
+    }
   } catch {
     // ignore storage errors
   }
@@ -58,6 +87,8 @@ export default function App() {
   const [confettiKey, setConfettiKey] = useState(0);
   const [confettiIntensity, setConfettiIntensity] = useState<'normal' | 'celebration'>('normal');
 
+  const pendingAfterStudentRef = useRef<(() => void) | null>(null);
+
   // Unlock Web Audio on first user interaction anywhere on the page
   useEffect(() => {
     const handleFirstGesture = () => {
@@ -68,13 +99,18 @@ export default function App() {
     return () => window.removeEventListener('pointerdown', handleFirstGesture);
   }, []);
 
-  // Persist student profile
+  // Persist student profile & immediately resume pending quiz launch if waiting
   const handleSaveStudent = useCallback((next: StudentProfile) => {
     setStudent(next);
     try {
       localStorage.setItem(STUDENT_KEY, JSON.stringify(next));
     } catch {
       // ignore storage errors
+    }
+    const callback = pendingAfterStudentRef.current;
+    pendingAfterStudentRef.current = null;
+    if (callback) {
+      setTimeout(() => callback(), 0);
     }
   }, []);
 
@@ -104,13 +140,17 @@ export default function App() {
     setMuted(nextMuted);
   };
 
-  const handleRequireStudent = useCallback(() => {
-    if (!student.fullName.trim() || !student.studentNumber.trim()) {
-      setStudentModalOpen(true);
-      return false;
-    }
-    return true;
-  }, [student]);
+  const handleRequireStudent = useCallback(
+    (onReady?: () => void) => {
+      if (!student.fullName.trim() || !student.studentNumber.trim()) {
+        pendingAfterStudentRef.current = onReady ?? null;
+        setStudentModalOpen(true);
+        return false;
+      }
+      return true;
+    },
+    [student]
+  );
 
   const activeLesson = activeLessonId !== null ? getLessonById(activeLessonId) : undefined;
 
@@ -234,19 +274,20 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1">
-        {activeLesson ? (
-          <LessonView
-            lesson={activeLesson}
-            progress={progressMap[activeLesson.id] ?? EMPTY_LESSON_PROGRESS}
-            student={student}
-            onUpdateProgress={(next) => handleUpdateLessonProgress(activeLesson.id, next)}
-            onCelebrate={handleCelebrate}
-            onRequireStudent={handleRequireStudent}
-            onEditStudent={() => setStudentModalOpen(true)}
-            onBackHome={goHome}
-            onSelectLesson={openLesson}
-          />
-        ) : (
+        <ErrorBoundary key={activeLessonId ?? 'home'} onResetHome={goHome}>
+          {activeLesson ? (
+            <LessonView
+              lesson={activeLesson}
+              progress={progressMap[activeLesson.id] ?? EMPTY_LESSON_PROGRESS}
+              student={student}
+              onUpdateProgress={(next) => handleUpdateLessonProgress(activeLesson.id, next)}
+              onCelebrate={handleCelebrate}
+              onRequireStudent={handleRequireStudent}
+              onEditStudent={() => setStudentModalOpen(true)}
+              onBackHome={goHome}
+              onSelectLesson={openLesson}
+            />
+          ) : (
           <div className="mx-auto max-w-6xl px-4 md:px-8 pt-10 md:pt-16 space-y-20 safe-page-bottom">
             {/* Hero Section — Balanced Apple-editorial split */}
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center animate-apple-reveal">
@@ -398,6 +439,7 @@ export default function App() {
             </footer>
           </div>
         )}
+        </ErrorBoundary>
       </main>
 
       {/* Student Profile Modal */}
@@ -405,7 +447,10 @@ export default function App() {
         key={`${student.fullName}-${student.className}-${student.studentNumber}-${studentModalOpen}`}
         open={studentModalOpen}
         initialProfile={student}
-        onClose={() => setStudentModalOpen(false)}
+        onClose={() => {
+          pendingAfterStudentRef.current = null;
+          setStudentModalOpen(false);
+        }}
         onSave={handleSaveStudent}
       />
     </div>

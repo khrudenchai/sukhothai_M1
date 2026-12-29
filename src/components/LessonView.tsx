@@ -31,7 +31,7 @@ interface LessonViewProps {
   student: StudentProfile;
   onUpdateProgress: (next: LessonProgress) => void;
   onCelebrate: (intensity?: 'normal' | 'celebration') => void;
-  onRequireStudent: () => boolean;
+  onRequireStudent: (onReady?: () => void) => boolean;
   onEditStudent: () => void;
   onBackHome: () => void;
   onSelectLesson: (id: number) => void;
@@ -55,6 +55,18 @@ export function LessonView({
   const [quizSeed, setQuizSeed] = useState(1);
   const topRef = useRef<HTMLDivElement | null>(null);
 
+  const safeScrollTop = () => {
+    try {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      try {
+        window.scrollTo(0, 0);
+      } catch {
+        // ignore scroll errors
+      }
+    }
+  };
+
   // Stop speech when leaving lesson or changing phase
   useEffect(() => {
     return () => stopSpeech();
@@ -62,7 +74,7 @@ export function LessonView({
 
   useEffect(() => {
     stopSpeech();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    safeScrollTop();
   }, [phase, activeSubIdx, lesson.id]);
 
   // Reset local step when switching to a different lesson
@@ -73,8 +85,9 @@ export function LessonView({
     setAttemptKey((prev) => prev + 1);
   }, [lesson.id]);
 
-  const currentSubStep = lesson.subSteps[activeSubIdx];
-  const isLastSubStep = activeSubIdx === lesson.subSteps.length - 1;
+  const safeScores = progress.subStepScores ?? {};
+  const currentSubStep = lesson.subSteps[activeSubIdx] ?? lesson.subSteps[0];
+  const isLastSubStep = activeSubIdx >= lesson.subSteps.length - 1;
 
   const totalExercisesInLesson = lesson.subSteps.reduce(
     (sum, s) => sum + s.exercises.length,
@@ -82,17 +95,17 @@ export function LessonView({
   );
 
   const completedSubStepCount = lesson.subSteps.filter(
-    (s) => Boolean(progress.subStepScores[s.id])
+    (s) => Boolean(safeScores[s.id])
   ).length;
 
   const totalEarnedExercises = lesson.subSteps.reduce(
-    (sum, s) => sum + (progress.subStepScores[s.id]?.earned ?? 0),
+    (sum, s) => sum + (safeScores[s.id]?.earned ?? 0),
     0
   );
 
   const handleSubStepComplete = (subStepId: string, earned: number, total: number) => {
     const nextScores = {
-      ...progress.subStepScores,
+      ...safeScores,
       [subStepId]: { earned, total },
     };
     const allDone = lesson.subSteps.every((s) => Boolean(nextScores[s.id]));
@@ -119,35 +132,62 @@ export function LessonView({
     if (!isLastSubStep) {
       setActiveSubIdx((prev) => prev + 1);
     } else {
-      playCompleteChime();
-      onCelebrate('celebration');
+      try {
+        playCompleteChime();
+      } catch {
+        // ignore audio error
+      }
+      try {
+        onCelebrate('celebration');
+      } catch {
+        // ignore confetti error
+      }
+      // Guarantee summary & quiz tabs unlock when finishing the final sub-step
+      if (!progress.exercisesCompleted || !progress.quizUnlocked) {
+        onUpdateProgress({
+          ...progress,
+          subStepScores: safeScores,
+          exercisesCompleted: true,
+          quizUnlocked: true,
+        });
+      }
       setPhase('practice_summary');
     }
   };
 
-  const handleStartQuiz = () => {
-    if (!onRequireStudent()) return;
+  const enterQuizPhase = () => {
     setQuizSeed((prev) => prev + 1);
     setPhase('quiz');
+    safeScrollTop();
+  };
+
+  const handleStartQuiz = () => {
+    if (!onRequireStudent(enterQuizPhase)) return;
+    enterQuizPhase();
   };
 
   const handleQuizFinish = (score: number, total: number) => {
-    const percentage = Math.round((score / total) * 100);
+    const safeTotal = Math.max(total, 1);
+    const percentage = Math.round((score / safeTotal) * 100);
     const evalInfo = getEvaluationInfo(percentage);
     const attempt: QuizAttemptRecord = {
       score,
-      total,
+      total: safeTotal,
       percentage,
       gradeLabel: evalInfo.label,
       completedAt: new Date().toISOString(),
     };
     onUpdateProgress({
       ...progress,
+      subStepScores: safeScores,
+      exercisesCompleted: true,
+      quizUnlocked: true,
       quizCompletedInSession: true,
       latestQuizAttempt: attempt,
       bestQuizScore: Math.max(progress.bestQuizScore ?? 0, score),
     });
     setPhase('result');
+    safeScrollTop();
   };
 
   // Re-enter lesson in sequence so the student can retry the graded quiz
@@ -164,13 +204,12 @@ export function LessonView({
     setActiveSubIdx(0);
     setShowExercise(false);
     setPhase('learn');
+    safeScrollTop();
   };
 
-  const storyTextForSpeech = [
-    currentSubStep.title,
-    currentSubStep.lead,
-    ...currentSubStep.paragraphs,
-  ].join(' ');
+  const storyTextForSpeech = currentSubStep
+    ? [currentSubStep.title, currentSubStep.lead, ...currentSubStep.paragraphs].join(' ')
+    : lesson.title;
 
   return (
     <div ref={topRef} className="mx-auto max-w-5xl px-4 md:px-8 pt-6 md:pt-8 space-y-8 safe-page-bottom">
@@ -254,7 +293,7 @@ export function LessonView({
       {/* Step Navigation Bar */}
       <nav aria-label="ขั้นตอนในบทเรียน" className="flex flex-wrap items-center gap-2">
         {lesson.subSteps.map((step, idx) => {
-          const isDone = Boolean(progress.subStepScores[step.id]);
+          const isDone = Boolean(safeScores[step.id]);
           const isActive = phase === 'learn' && activeSubIdx === idx;
           return (
             <button
@@ -301,7 +340,7 @@ export function LessonView({
         <button
           type="button"
           onClick={() => {
-            if (progress.quizUnlocked && !progress.quizCompletedInSession) {
+            if (progress.quizUnlocked && (!progress.quizCompletedInSession || !progress.latestQuizAttempt)) {
               handleStartQuiz();
             } else if (progress.latestQuizAttempt && progress.quizCompletedInSession) {
               setPhase('result');
@@ -326,7 +365,7 @@ export function LessonView({
       </nav>
 
       {/* PHASE 1: SCROLLYTELLING + INLINE EXERCISES */}
-      {phase === 'learn' && (
+      {phase === 'learn' && currentSubStep && (
         <div key={currentSubStep.id} className="space-y-8 animate-apple-reveal">
           {/* Two-column Apple scrollytelling split on desktop */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -395,7 +434,7 @@ export function LessonView({
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 shrink-0">
-                  {progress.subStepScores[currentSubStep.id] && (
+                  {safeScores[currentSubStep.id] && (
                     <button
                       type="button"
                       onClick={handleNextFromExercise}
@@ -411,7 +450,7 @@ export function LessonView({
                   >
                     <BookOpen className="w-4 h-4" />
                     <span>
-                      {progress.subStepScores[currentSubStep.id]
+                      {safeScores[currentSubStep.id]
                         ? 'ทำแบบฝึกซ้ำ'
                         : 'เริ่มทำแบบฝึกทักษะ'}
                     </span>
@@ -424,7 +463,7 @@ export function LessonView({
                 subStepLabel={currentSubStep.label}
                 exercises={currentSubStep.exercises}
                 attemptKey={attemptKey}
-                existingScore={progress.subStepScores[currentSubStep.id]}
+                existingScore={safeScores[currentSubStep.id]}
                 onCelebrate={() => onCelebrate('normal')}
                 onComplete={(earned, total) =>
                   handleSubStepComplete(currentSubStep.id, earned, total)
@@ -468,7 +507,7 @@ export function LessonView({
 
             <div className="space-y-2 text-left">
               {lesson.subSteps.map((s) => {
-                const sc = progress.subStepScores[s.id];
+                const sc = safeScores[s.id];
                 return (
                   <div
                     key={s.id}
@@ -478,7 +517,7 @@ export function LessonView({
                       {s.label} · {s.title}
                     </span>
                     <span className="font-semibold text-[#0F7B52] tabular-nums shrink-0">
-                      {sc ? `${sc.earned} / ${sc.total}` : '-'}
+                      {sc ? `${sc.earned} / ${sc.total}` : 'ยังไม่ทำ'}
                     </span>
                   </div>
                 );
@@ -495,7 +534,7 @@ export function LessonView({
                 เรียนและฝึกซ้ำอีกครั้ง
               </button>
 
-              {!progress.quizCompletedInSession ? (
+              {!progress.quizCompletedInSession || !progress.latestQuizAttempt ? (
                 <button
                   type="button"
                   onClick={handleStartQuiz}
@@ -522,6 +561,7 @@ export function LessonView({
       {/* PHASE 3: GRADED 10-QUESTION QUIZ */}
       {phase === 'quiz' && (
         <QuizModule
+          key={`${lesson.id}-${quizSeed}`}
           lessonTitle={lesson.title}
           questions={lesson.quiz}
           attemptSeed={quizSeed}
@@ -531,17 +571,30 @@ export function LessonView({
       )}
 
       {/* PHASE 4: SCREENSHOT-READY D-CLASSROOM SUMMARY CARD */}
-      {phase === 'result' && progress.latestQuizAttempt && (
-        <SummaryCard
-          student={student}
-          lesson={lesson}
-          attempt={progress.latestQuizAttempt}
-          exerciseEarned={totalEarnedExercises}
-          exerciseTotal={totalExercisesInLesson}
-          onEditStudent={onEditStudent}
-          onRestartLessonSequence={handleRestartFullSequence}
-          onBackHome={onBackHome}
-        />
+      {phase === 'result' && (
+        progress.latestQuizAttempt ? (
+          <SummaryCard
+            student={student}
+            lesson={lesson}
+            attempt={progress.latestQuizAttempt}
+            exerciseEarned={totalEarnedExercises}
+            exerciseTotal={totalExercisesInLesson}
+            onEditStudent={onEditStudent}
+            onRestartLessonSequence={handleRestartFullSequence}
+            onBackHome={onBackHome}
+          />
+        ) : (
+          <div className="mx-auto max-w-md rounded-[28px] border border-black/[0.06] bg-white p-8 text-center space-y-4">
+            <p className="text-sm text-[#515154]">ยังไม่มีผลคะแนนแบบทดสอบในรอบนี้ กรุณาทำแบบทดสอบเพื่อดูการ์ดสรุปคะแนน</p>
+            <button
+              type="button"
+              onClick={handleStartQuiz}
+              className="h-11 px-6 rounded-full bg-[#0071E3] text-white text-sm font-semibold hover:bg-[#0077ED] cursor-pointer"
+            >
+              เริ่มทำแบบทดสอบ 10 ข้อ
+            </button>
+          </div>
+        )
       )}
 
       {/* Quick next/prev lesson footer navigation (when learning) */}

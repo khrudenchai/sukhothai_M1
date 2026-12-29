@@ -42,10 +42,26 @@ export function QuizModule({
 
   const current = preparedQuestions[currentIdx];
   const answered = selectedOpt !== null;
-  const progressPct = Math.round(((currentIdx + (answered ? 1 : 0)) / preparedQuestions.length) * 100);
+  const totalQuestions = Math.max(preparedQuestions.length, 1);
+  const progressPct = Math.round(((currentIdx + (answered ? 1 : 0)) / totalQuestions) * 100);
+
+  if (!current) {
+    return (
+      <div className="rounded-[28px] border border-black/[0.06] bg-white p-8 text-center space-y-4">
+        <p className="text-sm text-[#515154]">ไม่พบข้อสอบสำหรับบทเรียนนี้ กรุณากดส่งคำตอบเพื่อดูสรุปผล</p>
+        <button
+          type="button"
+          onClick={() => onFinish(score, totalQuestions)}
+          className="h-11 px-6 rounded-full bg-[#0071E3] text-white text-sm font-semibold hover:bg-[#0077ED] cursor-pointer"
+        >
+          ดูสรุปคะแนน
+        </button>
+      </div>
+    );
+  }
 
   const handleSelect = (optIdx: number) => {
-    if (answered) return;
+    if (answered || !current.shuffledOptions[optIdx]) return;
     setSelectedOpt(optIdx);
     const isCorrect = current.shuffledOptions[optIdx].isCorrect;
     if (isCorrect) {
@@ -62,8 +78,16 @@ export function QuizModule({
       setCurrentIdx((prev) => prev + 1);
       setSelectedOpt(null);
     } else {
-      playCompleteChime();
-      onCelebrate('celebration');
+      try {
+        playCompleteChime();
+      } catch {
+        // ignore audio error
+      }
+      try {
+        onCelebrate('celebration');
+      } catch {
+        // ignore confetti error
+      }
       onFinish(score, preparedQuestions.length);
     }
   };

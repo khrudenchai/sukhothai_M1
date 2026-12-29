@@ -42,6 +42,21 @@ export function ExerciseRunner({
   const currentItem = exercises[index];
   const combinedKey = attemptKey * 100 + localRetry;
 
+  if (!finished && !currentItem) {
+    return (
+      <div className="rounded-[28px] border border-black/[0.06] bg-white p-8 text-center space-y-4">
+        <p className="text-sm text-[#515154]">ทำแบบฝึกทักษะขั้นตอนย่อยนี้ครบเรียบร้อยแล้ว</p>
+        <button
+          type="button"
+          onClick={onNextStep}
+          className="h-11 px-6 rounded-full bg-[#0071E3] text-white text-sm font-semibold hover:bg-[#0077ED] cursor-pointer"
+        >
+          {isLastSubStep ? 'ดูสรุปคะแนนการฝึกทั้งหมด' : 'ไปยังขั้นตอนถัดไป'}
+        </button>
+      </div>
+    );
+  }
+
   const handleResult = (isCorrect: boolean) => {
     if (answeredCurrent) return;
     setAnsweredCurrent(true);

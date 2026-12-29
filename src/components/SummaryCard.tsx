@@ -34,10 +34,15 @@ export function SummaryCard({
           ? 'text-[#9A6B25] bg-[#FBF4E7]'
           : 'text-[#C43E3E] bg-[#FDF2F2]';
 
-  const formattedDate = new Intl.DateTimeFormat('th-TH', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(attempt.completedAt));
+  let formattedDate = '';
+  try {
+    formattedDate = new Intl.DateTimeFormat('th-TH', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date(attempt.completedAt));
+  } catch {
+    formattedDate = new Date(attempt.completedAt).toLocaleString('th-TH');
+  }
 
   return (
     <div className="space-y-6 animate-apple-reveal">
